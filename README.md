@@ -18,7 +18,9 @@ El jugador parte de un tablero aleatorio con Torre, Alfil, Caballo, Reina y Rey.
 - Infinito: mazo libre con tablero persistente entre cartas.
 - Contra reloj: runs de 2, 5 o 10 minutos con timer visible.
 - Daily: desafios deterministas de 2026 con archivo anual local.
-- Torre: 8 niveles deterministas de una carta con limite de movimientos, estrellas guardadas por nivel y desbloqueo progresivo.
+- Torre: 12 niveles deterministas de una carta, organizados desde Tierra hasta Cima, con limite de movimientos, estrellas guardadas por nivel y desbloqueo progresivo.
+- Exploracion: mapa procedural con niebla, peon explorador, cofres, 5 vidas y loot segun estrellas.
+- Logros y coleccion: progreso local con logros derivados, insignias, skins de tablero y sets de piezas desbloqueables.
 
 ## Roadmap actual
 
@@ -27,7 +29,8 @@ El jugador parte de un tablero aleatorio con Torre, Alfil, Caballo, Reina y Rey.
 3. Definir identidad visual y sonora.
 4. Agregar logros.
 5. Agregar colecciones de insignias, piezas, skins de tablero y skins de piezas.
-6. Prototipar exploracion procedural con mapa, niebla, cofres, vidas y loot.
+6. Prototipar exploracion procedural con mapa, niebla, cofres, vidas y loot. Estado: v1 jugable.
+7. Evolucionar exploracion con mapas disenados por matriz, puertas/escaleras, desbloqueo de zonas y loot que desbloquee cosmeticos reales.
 
 ## Estructura
 

@@ -17,8 +17,19 @@ import {
   TIME_ATTACK_DURATIONS,
   getTimeAttackDuration
 } from "../game/modes/timeAttack.js";
-import { TOWER_LEVELS, getTowerLevel } from "../game/modes/tower.js";
+import { TOWER_LEVELS, getTowerLevel, getTowerMaxStars } from "../game/modes/tower.js";
 import { TUTORIAL_LESSONS } from "../game/modes/tutorial.js";
+import {
+  getChestAt,
+  getExplorationStats,
+  getExplorationViewport
+} from "../game/exploration.js";
+import { getAchievementStates, getAchievementStats } from "../game/achievements.js";
+import {
+  COLLECTION_CATEGORIES,
+  getCollectionStates,
+  getCollectionStats
+} from "../game/collections.js";
 import {
   getDailyChallengeResult,
   getDailyCompletedCount,
@@ -43,6 +54,8 @@ import { renderPieceSprite } from "./pieceSprites.js";
 export const HOME_VARIANTS = [
   { id: "hybrid", label: "Hibrido" }
 ];
+
+const EXPLORATION_MODE_ID = MODE_IDS.EXPLORATION ?? "exploration";
 
 const MODE_ITEMS = [
   {
@@ -80,10 +93,18 @@ const MODE_ITEMS = [
   {
     id: MODE_IDS.TOWER,
     title: "Torre",
-    status: "8 niveles",
+    status: "Camino ascendente",
     icon: "map",
     enabled: true,
     startLabel: "Subir torre"
+  },
+  {
+    id: EXPLORATION_MODE_ID,
+    title: "Exploracion",
+    status: "Mapa procedural",
+    icon: "compass",
+    enabled: true,
+    startLabel: "Explorar mapa"
   },
   { id: "story", title: "Historia", status: "Proximo", icon: "story", enabled: false },
   { id: "duel", title: "1v1", status: "Proximo", icon: "duel", enabled: false }
@@ -133,11 +154,33 @@ export function renderHome(root, options = {}) {
     return;
   }
 
+  if (homeView === "collection") {
+    renderCollectionScreen(root, {
+      progress,
+      hasActiveRun,
+      activeRun,
+      audioSettings
+    });
+    return;
+  }
+
+  if (homeView === "exploration") {
+    renderExplorationScreen(root, {
+      explorationState: options.explorationState,
+      hasActiveRun,
+      activeRun,
+      audioSettings
+    });
+    return;
+  }
+
   const primaryAction = selectedModeId === MODE_IDS.TOWER
     ? "open-tower"
     : selectedModeId === MODE_IDS.DAILY
       ? "open-daily"
-      : "start-mode";
+      : selectedModeId === EXPLORATION_MODE_ID
+        ? "open-exploration"
+        : "start-mode";
   const primaryStartLabel = getPrimaryStartLabel(selectedMode, selectedModeId, modeOptions);
   const context = {
     seed,
@@ -165,6 +208,10 @@ export function renderHome(root, options = {}) {
             ${icon("trophy")}
             <span>Records</span>
           </button>
+          <button class="home-secondary-button" data-menu-action="open-collection" type="button">
+            ${icon("collection")}
+            <span>Coleccion</span>
+          </button>
           <button class="home-secondary-button" data-menu-action="open-options" type="button" disabled>
             ${icon("settings")}
             <span>Opciones</span>
@@ -188,7 +235,7 @@ function renderHybridHome(context) {
           <strong>${selectedMode.title}</strong>
           <small>${getModeStatus(selectedMode, progress)}</small>
         </div>
-        ${renderMenuPreviewBoard(selectedMode)}
+        ${renderMenuPreviewBoard(selectedMode, modeOptions)}
         ${renderHomeActionStack(context)}
       </section>
       <section class="home-hybrid-panel">
@@ -238,7 +285,7 @@ function renderAppModeButton(mode, selectedModeId, progress = null) {
   `;
 }
 
-function renderMenuPreviewBoard(selectedMode) {
+function renderMenuPreviewBoard(selectedMode, modeOptions = {}) {
   if (selectedMode.id === MODE_IDS.TUTORIAL) {
     return renderTutorialMenuPreview(selectedMode);
   }
@@ -248,7 +295,7 @@ function renderMenuPreviewBoard(selectedMode) {
   }
 
   if (selectedMode.id === MODE_IDS.TIME_ATTACK) {
-    return renderTimeAttackMenuPreview(selectedMode);
+    return renderTimeAttackMenuPreview(selectedMode, modeOptions[MODE_IDS.TIME_ATTACK]);
   }
 
   if (selectedMode.id === MODE_IDS.DAILY) {
@@ -257,6 +304,10 @@ function renderMenuPreviewBoard(selectedMode) {
 
   if (selectedMode.id === MODE_IDS.TOWER) {
     return renderTowerMenuPreview(selectedMode);
+  }
+
+  if (selectedMode.id === EXPLORATION_MODE_ID) {
+    return renderExplorationMenuPreview(selectedMode);
   }
 
   const previewLayout = {
@@ -292,16 +343,14 @@ function renderMenuPreviewBoard(selectedMode) {
 }
 
 function renderTowerMenuPreview(selectedMode) {
-  const floors = [
-    { number: 8, side: "right", state: "locked" },
-    { number: 7, side: "left", state: "locked" },
-    { number: 6, side: "right", state: "locked" },
-    { number: 5, side: "left", state: "locked" },
-    { number: 4, side: "right", state: "locked" },
-    { number: 3, side: "left", state: "locked" },
-    { number: 2, side: "right", state: "active" },
-    { number: 1, side: "left", state: "completed" }
-  ];
+  const floors = TOWER_LEVELS
+    .slice(0, Math.min(TOWER_LEVELS.length, 8))
+    .map((level, index) => ({
+      number: index + 1,
+      side: index % 2 === 0 ? "left" : "right",
+      state: index === 0 ? "completed" : index === 1 ? "active" : "locked"
+    }))
+    .reverse();
 
   return `
     <div class="menu-preview-card menu-preview-card--tower">
@@ -314,11 +363,38 @@ function renderTowerMenuPreview(selectedMode) {
           ${floors.map((floor) => `
             <span class="tower-menu-preview__floor tower-menu-preview__floor--${floor.side} tower-menu-preview__floor--${floor.state}">
               <strong>${floor.number}</strong>
-              <small>${floor.state === "locked" ? icon("lock") : "★".repeat(floor.state === "completed" ? 3 : 1)}</small>
+              <small>${floor.state === "locked" ? icon("lock") : "&#9733;".repeat(floor.state === "completed" ? 3 : 1)}</small>
             </span>
           `).join("")}
         </div>
         <span class="tower-menu-preview__base"></span>
+      </div>
+      <div class="menu-preview-caption">
+        <span>${icon(selectedMode.icon)}</span>
+        <strong>${selectedMode.title}</strong>
+      </div>
+    </div>
+  `;
+}
+
+function renderExplorationMenuPreview(selectedMode) {
+  const tiles = [
+    "fog", "grass", "fog",
+    "stone", "player", "chest",
+    "fog", "ruin", "grass"
+  ];
+
+  return `
+    <div class="menu-preview-card menu-preview-card--exploration">
+      <div class="exploration-menu-preview" aria-hidden="true">
+        ${tiles.map((tile, index) => `
+          <span class="exploration-menu-tile exploration-menu-tile--${tile}">
+            ${tile === "player" ? icon("pawn") : tile === "chest" ? icon("chest") : ""}
+            ${tile === "fog" ? "<i></i>" : ""}
+          </span>
+        `).join("")}
+        <span class="exploration-menu-route exploration-menu-route--one"></span>
+        <span class="exploration-menu-route exploration-menu-route--two"></span>
       </div>
       <div class="menu-preview-caption">
         <span>${icon(selectedMode.icon)}</span>
@@ -355,7 +431,7 @@ function renderDailyMenuPreview(selectedMode) {
           `).join("")}
         </div>
         <div class="daily-preview-streak">
-          <span></span>
+          <span class="daily-preview-flame" aria-hidden="true"></span>
           <strong>7</strong>
         </div>
       </div>
@@ -367,10 +443,17 @@ function renderDailyMenuPreview(selectedMode) {
   `;
 }
 
-function renderTimeAttackMenuPreview(selectedMode) {
+function renderTimeAttackMenuPreview(selectedMode, options = {}) {
+  const selectedDuration = getTimeAttackDuration(options?.durationSeconds);
+  const previewCycleSeconds = getTimePreviewCycleSeconds(selectedDuration.seconds);
+
   return `
     <div class="menu-preview-card menu-preview-card--time">
-      <div class="time-preview-stage" aria-hidden="true">
+      <div
+        class="time-preview-stage time-preview-stage--${selectedDuration.seconds}"
+        style="--time-preview-cycle: ${previewCycleSeconds}s"
+        aria-hidden="true"
+      >
         ${renderMenuPreviewBoardCells({
           rook: 0,
           knight: 2,
@@ -382,14 +465,16 @@ function renderTimeAttackMenuPreview(selectedMode) {
           <span class="time-preview-clock__ring"></span>
           <span class="time-preview-clock__face">
             ${icon("clock")}
-            <strong>2:00</strong>
+            <strong>${formatPreviewClock(selectedDuration.seconds)}</strong>
           </span>
           <span class="time-preview-clock__hand"></span>
         </div>
         <div class="time-preview-durations" aria-hidden="true">
-          <span>2</span>
-          <span>5</span>
-          <span>10</span>
+          ${TIME_ATTACK_DURATIONS.map((duration) => `
+            <span class="${duration.seconds === selectedDuration.seconds ? "time-preview-duration--active" : ""}">
+              ${Math.round(duration.seconds / 60)}
+            </span>
+          `).join("")}
         </div>
       </div>
       <div class="menu-preview-caption">
@@ -398,6 +483,25 @@ function renderTimeAttackMenuPreview(selectedMode) {
       </div>
     </div>
   `;
+}
+
+function getTimePreviewCycleSeconds(durationSeconds) {
+  if (durationSeconds >= 600) {
+    return 6.2;
+  }
+
+  if (durationSeconds >= 300) {
+    return 4.8;
+  }
+
+  return 3.4;
+}
+
+function formatPreviewClock(durationSeconds) {
+  const minutes = Math.floor(durationSeconds / 60);
+  const seconds = durationSeconds % 60;
+
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
 function renderInfiniteMenuPreview(selectedMode) {
@@ -530,6 +634,10 @@ function renderSelectedModePanel(modeId, seed, modeOptions, progress) {
 
   if (modeId === MODE_IDS.TUTORIAL) {
     return renderTutorialPanel();
+  }
+
+  if (modeId === EXPLORATION_MODE_ID) {
+    return renderExplorationPanel();
   }
 
   return renderInfinitePanel(seed, progress);
@@ -1101,7 +1209,7 @@ function renderRecordsScreen(root, options = {}) {
             <small>Dailies</small>
           </span>
           <span>
-            <strong>${getTowerTotalStars(progress)}/24</strong>
+            <strong>${getTowerTotalStars(progress)}/${getTowerMaxStars()}</strong>
             <small>Torre</small>
           </span>
         </section>
@@ -1114,6 +1222,153 @@ function renderRecordsScreen(root, options = {}) {
       </section>
     </main>
   `;
+}
+
+function renderCollectionScreen(root, options = {}) {
+  const progress = options.progress ?? null;
+  const audioSettings = options.audioSettings ?? {};
+  const achievementStats = getAchievementStats(progress);
+  const collectionStats = getCollectionStats(progress);
+  const achievements = getAchievementStates(progress);
+  const collectionItems = getCollectionStates(progress);
+
+  root.innerHTML = `
+    <main class="app-shell home-shell collection-shell">
+      <header class="home-top collection-top">
+        <div class="brand-lockup">
+          <span class="brand-mark">3x3</span>
+          <h1>Chess Chess</h1>
+        </div>
+        <div class="top-actions">
+          <button
+            class="mode-nav-button"
+            data-menu-action="close-collection"
+            type="button"
+            title="Modos"
+            aria-label="Volver a modos"
+          >
+            ${icon("map")}
+            <span>Modos</span>
+          </button>
+          ${renderAudioControl(audioSettings)}
+        </div>
+      </header>
+
+      <section class="collection-view" aria-label="Logros y colecciones">
+        <header class="collection-hero">
+          <span>Progreso permanente</span>
+          <strong>Logros y coleccion</strong>
+          <p>Desbloqueos locales por jugar Infinito, Daily, Contra reloj y Torre.</p>
+        </header>
+
+        <section class="collection-status" aria-label="Resumen de coleccion">
+          <span>
+            <strong>${achievementStats.unlocked}/${achievementStats.total}</strong>
+            <small>Logros</small>
+          </span>
+          <span>
+            <strong>${collectionStats.unlocked}/${collectionStats.total}</strong>
+            <small>Coleccion</small>
+          </span>
+          <span>
+            <strong>${achievementStats.percent}%</strong>
+            <small>Progreso</small>
+          </span>
+        </section>
+
+        <section class="achievement-section" aria-label="Logros">
+          <div class="collection-section-heading">
+            ${icon("badge")}
+            <span>
+              <strong>Logros</strong>
+              <small>${achievementStats.locked} pendientes</small>
+            </span>
+          </div>
+          <div class="achievement-grid">
+            ${achievements.map(renderAchievementCard).join("")}
+          </div>
+        </section>
+
+        <section class="collection-section" aria-label="Colecciones">
+          <div class="collection-section-heading">
+            ${icon("collection")}
+            <span>
+              <strong>Colecciones</strong>
+              <small>Insignias, tableros y piezas</small>
+            </span>
+          </div>
+          ${COLLECTION_CATEGORIES.map((category) =>
+            renderCollectionCategory(category, collectionItems.filter((item) => item.category === category.id))
+          ).join("")}
+        </section>
+
+        ${options.hasActiveRun ? renderResumeRun(options.activeRun) : ""}
+      </section>
+    </main>
+  `;
+}
+
+function renderAchievementCard(achievement) {
+  return `
+    <article class="achievement-card ${achievement.unlocked ? "achievement-card--unlocked" : ""}">
+      <span class="achievement-card__icon">${icon(achievement.icon)}</span>
+      <span class="achievement-card__body">
+        <small>${achievement.category}</small>
+        <strong>${achievement.title}</strong>
+        <span>${achievement.description}</span>
+      </span>
+      <span class="achievement-card__status">
+        <strong>${achievement.unlocked ? "Listo" : `${achievement.value}/${achievement.goal}`}</strong>
+        <span class="achievement-progress" aria-hidden="true">
+          <span style="width: ${achievement.percent}%"></span>
+        </span>
+      </span>
+    </article>
+  `;
+}
+
+function renderCollectionCategory(category, items) {
+  return `
+    <article class="collection-category">
+      <header class="collection-category__header">
+        <span>${icon(category.icon)}</span>
+        <strong>${category.title}</strong>
+      </header>
+      <div class="collection-grid">
+        ${items.map(renderCollectionItem).join("")}
+      </div>
+    </article>
+  `;
+}
+
+function renderCollectionItem(item) {
+  return `
+    <article class="collection-item ${item.unlocked ? "collection-item--unlocked" : "collection-item--locked"}">
+      <span class="collection-item__preview">
+        ${renderCollectionPreview(item)}
+      </span>
+      <span class="collection-item__body">
+        <small>${item.rarity}</small>
+        <strong>${item.title}</strong>
+        <span>${item.description}</span>
+      </span>
+      <span class="collection-item__state">
+        ${item.unlocked ? "Desbloqueado" : `${icon("lock")} Bloqueado`}
+      </span>
+    </article>
+  `;
+}
+
+function renderCollectionPreview(item) {
+  if (item.swatch) {
+    return `<span class="collection-swatch collection-swatch--${item.swatch}"></span>`;
+  }
+
+  if (item.pieceId) {
+    return renderPieceSprite(item.pieceId, { compact: true });
+  }
+
+  return icon(item.icon ?? "badge");
 }
 
 function renderInfiniteRecordsCard(summary) {
@@ -1201,7 +1456,7 @@ function renderTowerRecordsCard(records, progress) {
   return renderRecordsCard({
     iconName: "map",
     title: "Torre",
-    subtitle: `${getTowerTotalStars(progress)}/24 estrellas`,
+    subtitle: `${getTowerTotalStars(progress)}/${getTowerMaxStars()} estrellas`,
     rows: records.slice(0, 5).map(({ level, result }) => ({
       label: `${level.label}: ${level.title}`,
       value: `${result.stars}/3 estrellas`,
@@ -1322,12 +1577,16 @@ function renderTowerPanel(options = {}, progress = null) {
   const selectedResult = getTowerLevelResult(progress, selectedLevel.id);
   const completedLevels = getTowerCompletedCount(progress);
   const totalStars = getTowerTotalStars(progress);
+  const towerMaxStars = getTowerMaxStars();
+  const levelContext = selectedLevel.chapter
+    ? `${selectedLevel.chapter} | ${selectedLevel.seed}`
+    : selectedLevel.seed;
 
   return `
     <div class="challenge-summary challenge-summary--tower">
       <span>Camino de Torre</span>
       <strong>${selectedLevel.label}: ${selectedLevel.title}</strong>
-      <small>${selectedLevel.seed}${selectedResult ? ` | Mejor: ${formatTowerResult(selectedResult)}` : " | Sin completar"}</small>
+      <small>${levelContext}${selectedResult ? ` | Mejor: ${formatTowerResult(selectedResult)}` : " | Sin completar"}</small>
     </div>
     <div class="tower-preview-stats" aria-label="Progreso de torre">
       <span>
@@ -1335,7 +1594,7 @@ function renderTowerPanel(options = {}, progress = null) {
         <small>Pisos</small>
       </span>
       <span>
-        <strong>${totalStars}/24</strong>
+        <strong>${totalStars}/${towerMaxStars}</strong>
         <small>Estrellas</small>
       </span>
       <span>
@@ -1353,6 +1612,7 @@ function renderTowerScreen(root, options = {}) {
   const selectedResult = getTowerLevelResult(progress, selectedLevel.id);
   const completedLevels = getTowerCompletedCount(progress);
   const totalStars = getTowerTotalStars(progress);
+  const towerMaxStars = getTowerMaxStars();
   const audioSettings = options.audioSettings ?? {};
 
   root.innerHTML = `
@@ -1381,7 +1641,7 @@ function renderTowerScreen(root, options = {}) {
         <header class="tower-hero">
           <span>Modo Torre</span>
           <strong>Torre</strong>
-          <p>Subi piso por piso, junta estrellas y desbloquea la cumbre.</p>
+          <p>Subi desde la tierra hasta la cumbre, junta estrellas y desbloquea cada piso.</p>
         </header>
 
         <section class="tower-status" aria-label="Estado de torre">
@@ -1394,7 +1654,7 @@ function renderTowerScreen(root, options = {}) {
             <small>Pisos</small>
           </span>
           <span>
-            <strong>${totalStars}/24</strong>
+            <strong>${totalStars}/${towerMaxStars}</strong>
             <small>Estrellas</small>
           </span>
         </section>
@@ -1411,7 +1671,7 @@ function renderTowerScreen(root, options = {}) {
           <div class="tower-selected-level">
             <span>Piso elegido</span>
             <strong>${selectedLevel.label}: ${selectedLevel.title}</strong>
-            <small>${selectedLevel.seed}${selectedResult ? ` | Mejor: ${formatTowerResult(selectedResult)}` : " | Sin completar"}</small>
+            <small>${selectedLevel.chapter ? `${selectedLevel.chapter} | ` : ""}${selectedLevel.seed}${selectedResult ? ` | Mejor: ${formatTowerResult(selectedResult)}` : " | Sin completar"}</small>
           </div>
           <button class="home-play-button tower-play-button" data-menu-action="start-tower" type="button">
             ${icon("play")}
@@ -1447,7 +1707,7 @@ function renderTowerFloor(level, index, selectedLevel, progress) {
       <span class="tower-floor__card">
         <span class="tower-floor__label">${level.label}</span>
         <strong>${level.title}</strong>
-        <small>${stateLabel}</small>
+        <small>${level.chapter ? `${level.chapter} | ` : ""}${stateLabel}</small>
       </span>
       <span class="tower-floor__marker" aria-hidden="true">
         ${unlocked ? `<span>${index + 1}</span>` : icon("lock")}
@@ -1457,6 +1717,270 @@ function renderTowerFloor(level, index, selectedLevel, progress) {
       </span>
     </button>
   `;
+}
+
+function renderExplorationScreen(root, options = {}) {
+  const state = options.explorationState;
+  const audioSettings = options.audioSettings ?? {};
+  const stats = getExplorationStats(state);
+  const currentChest = state ? getChestAt(state, state.player) : null;
+  const canOpenChest = Boolean(currentChest && !currentChest.opened && !state.gameOver);
+
+  root.innerHTML = `
+    <main class="app-shell home-shell exploration-shell">
+      <header class="home-top exploration-top">
+        <div class="brand-lockup">
+          <span class="brand-mark">3x3</span>
+          <h1>Chess Chess</h1>
+        </div>
+        <div class="top-actions">
+          <button
+            class="mode-nav-button"
+            data-menu-action="close-exploration"
+            type="button"
+            title="Modos"
+            aria-label="Volver a modos"
+          >
+            ${icon("map")}
+            <span>Modos</span>
+          </button>
+          ${renderAudioControl(audioSettings)}
+        </div>
+      </header>
+
+      <section class="exploration-view" aria-label="Modo exploracion procedural">
+        <header class="exploration-hero">
+          <span>Modo Exploracion</span>
+          <strong>Exploracion</strong>
+          <p>Camina por un mapa procedural, revela zonas ocultas y abre cofres resolviendo puzzles de una carta.</p>
+        </header>
+
+        <section class="exploration-status" aria-label="Estado de exploracion">
+          <span>
+            ${icon("heart")}
+            <strong>${renderExplorationLives(stats.lives)}</strong>
+            <small>Vidas</small>
+          </span>
+          <span>
+            ${icon("chest")}
+            <strong>${stats.openedChests}/${stats.totalChests}</strong>
+            <small>Cofres</small>
+          </span>
+          <span>
+            ${icon("collection")}
+            <strong>${stats.lootCount}</strong>
+            <small>Loot</small>
+          </span>
+          <span>
+            ${icon("compass")}
+            <strong>${state?.seed ?? "--"}</strong>
+            <small>Seed</small>
+          </span>
+        </section>
+
+        <section class="exploration-layout">
+          <section class="exploration-map-card" aria-label="Mapa explorado">
+            <div class="section-heading">
+              <span>Mapa</span>
+              <strong>${state?.status ?? "Listo"}</strong>
+            </div>
+            ${state ? renderExplorationMap(state) : '<p class="empty-state">Inicia una expedicion para crear el mapa.</p>'}
+            ${renderExplorationControls(state)}
+          </section>
+
+          <aside class="exploration-command-panel" aria-label="Acciones de exploracion">
+            <div class="exploration-current-card">
+              <span>${currentChest ? "Casilla actual" : "Objetivo"}</span>
+              <strong>${currentChest ? (currentChest.opened ? "Cofre abierto" : "Cofre encontrado") : state?.gameOver ? "Expedicion perdida" : "Busca un cofre"}</strong>
+              <small>${formatExplorationCurrentMeta(state, currentChest)}</small>
+            </div>
+
+            ${state?.gameOver ? `
+              <button class="home-play-button exploration-primary-action" data-menu-action="new-exploration" type="button">
+                ${icon("compass")}
+                <span>Nueva expedicion</span>
+              </button>
+            ` : `
+              <button
+                class="home-play-button exploration-primary-action ${canOpenChest ? "" : "home-play-button--secondary"}"
+                data-menu-action="open-exploration-chest"
+                type="button"
+                ${canOpenChest ? "" : "disabled"}
+              >
+                ${icon("chest")}
+                <span>${canOpenChest ? "Abrir cofre" : "Explora hasta un cofre"}</span>
+              </button>
+            `}
+
+            <button class="exploration-secondary-action" data-menu-action="new-exploration" type="button">
+              ${icon("shuffle")}
+              <span>Nueva seed de mapa</span>
+            </button>
+
+            ${renderExplorationLastResult(state)}
+            ${renderExplorationLoot(state)}
+            ${options.hasActiveRun ? renderResumeRun(options.activeRun) : ""}
+          </aside>
+        </section>
+      </section>
+    </main>
+  `;
+}
+
+function renderExplorationMap(state) {
+  const tiles = getExplorationViewport(state);
+
+  return `
+    <div class="exploration-map" aria-label="Vista cercana del mapa">
+      ${tiles.map((tile) => renderExplorationTile(tile)).join("")}
+    </div>
+  `;
+}
+
+function renderExplorationTile(tile) {
+  const disabled = !tile.inside || !tile.discovered || !tile.isAdjacent;
+  const classes = [
+    "exploration-tile",
+    `exploration-tile--${tile.inside ? tile.terrain : "void"}`,
+    tile.discovered ? "exploration-tile--discovered" : "exploration-tile--fog",
+    tile.isPlayer ? "exploration-tile--player" : "",
+    tile.chest ? "exploration-tile--chest" : "",
+    tile.chest?.opened ? "exploration-tile--opened" : "",
+    tile.isAdjacent ? "exploration-tile--adjacent" : ""
+  ].filter(Boolean).join(" ");
+  const label = tile.isPlayer
+    ? "Peon explorador"
+    : tile.chest
+      ? tile.chest.opened
+        ? "Cofre abierto"
+        : "Cofre cerrado"
+      : tile.discovered
+        ? "Casilla explorada"
+        : "Niebla";
+
+  return `
+    <button
+      class="${classes}"
+      data-menu-action="move-explorer-to"
+      data-x="${tile.x}"
+      data-y="${tile.y}"
+      type="button"
+      aria-label="${label}"
+      ${disabled ? "disabled" : ""}
+    >
+      <span class="exploration-tile__fog" aria-hidden="true"></span>
+      ${tile.chest && tile.discovered ? `<span class="exploration-tile__chest">${icon("chest")}</span>` : ""}
+      ${tile.isPlayer ? `<span class="exploration-tile__player">${icon("pawn")}</span>` : ""}
+    </button>
+  `;
+}
+
+function renderExplorationControls(state) {
+  return `
+    <div class="exploration-controls" aria-label="Mover explorador">
+      ${renderExplorationDirectionButton("up", "arrowUp", "Arriba", state)}
+      ${renderExplorationDirectionButton("left", "arrowLeft", "Izquierda", state)}
+      ${renderExplorationDirectionButton("right", "arrowRight", "Derecha", state)}
+      ${renderExplorationDirectionButton("down", "arrowDown", "Abajo", state)}
+    </div>
+  `;
+}
+
+function renderExplorationDirectionButton(direction, iconName, label, state) {
+  return `
+    <button
+      class="exploration-dir exploration-dir--${direction}"
+      data-menu-action="move-explorer"
+      data-direction="${direction}"
+      type="button"
+      aria-label="${label}"
+      ${state?.gameOver ? "disabled" : ""}
+    >
+      ${icon(iconName)}
+    </button>
+  `;
+}
+
+function renderExplorationLives(lives) {
+  return Array.from({ length: 5 }, (_, index) =>
+    `<i class="${index < lives ? "is-live" : ""}">${icon("heart")}</i>`
+  ).join("");
+}
+
+function renderExplorationLastResult(state) {
+  const result = state?.lastResult;
+
+  if (!result) {
+    return `
+      <div class="exploration-result exploration-result--idle">
+        <span>${icon("compass")}</span>
+        <strong>Sin encuentros</strong>
+        <small>El primer cofre va a mostrar su resultado aca.</small>
+      </div>
+    `;
+  }
+
+  if (result.type === "failed") {
+    return `
+      <div class="exploration-result exploration-result--failed">
+        <span>${icon("heart")}</span>
+        <strong>Sin estrellas</strong>
+        <small>Perdiste una vida. El cofre sigue cerrado.</small>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="exploration-result exploration-result--loot">
+      <span>${icon("chest")}</span>
+      <strong>${result.loot.rarityLabel}: ${result.loot.title}</strong>
+      <small>${result.stars} estrellas | ${result.moves} ${result.moves === 1 ? "mov" : "movs"}</small>
+    </div>
+  `;
+}
+
+function renderExplorationLoot(state) {
+  const loot = state?.loot ?? [];
+
+  return `
+    <div class="exploration-loot" aria-label="Loot reciente">
+      <div class="section-heading">
+        <span>Loot</span>
+        <strong>${loot.length}</strong>
+      </div>
+      ${
+        loot.length === 0
+          ? '<p class="empty-state">Los cofres abiertos van a aparecer aca.</p>'
+          : loot.slice(0, 6).map((item) => `
+            <span class="exploration-loot-item exploration-loot-item--${item.rarity}">
+              ${icon("badge")}
+              <strong>${item.title}</strong>
+              <small>${item.rarityLabel}</small>
+            </span>
+          `).join("")
+      }
+    </div>
+  `;
+}
+
+function formatExplorationCurrentMeta(state, chest) {
+  if (!state) {
+    return "Sin mapa activo";
+  }
+
+  if (state.gameOver) {
+    return "Volves a empezar con una nueva seed";
+  }
+
+  if (!chest) {
+    return "Las flechas del teclado tambien mueven al peon";
+  }
+
+  if (chest.opened) {
+    return chest.loot ? `${chest.loot.rarityLabel}: ${chest.loot.title}` : "Ya reclamado";
+  }
+
+  return `${chest.id.toUpperCase()} | ${chest.attempts ?? 0} intentos`;
 }
 
 function renderTowerStars(stars) {
@@ -1472,6 +1996,33 @@ function renderTutorialPanel() {
       <span>Guia inicial</span>
       <strong>${TUTORIAL_LESSONS.length} lecciones cortas</strong>
       <small>Movimiento, giro, espejos, combo y caballo</small>
+    </div>
+  `;
+}
+
+function renderExplorationPanel() {
+  return `
+    <div class="challenge-summary challenge-summary--exploration">
+      <span>Expedicion procedural</span>
+      <strong>Niebla, cofres y 5 vidas</strong>
+      <small>Explora con flechas o mouse. Cada cofre abre un puzzle.</small>
+    </div>
+    <div class="exploration-preview-stats" aria-label="Reglas de exploracion">
+      <span>
+        ${icon("heart")}
+        <strong>5</strong>
+        <small>Vidas</small>
+      </span>
+      <span>
+        ${icon("chest")}
+        <strong>Loot</strong>
+        <small>Por estrellas</small>
+      </span>
+      <span>
+        ${icon("compass")}
+        <strong>Fog</strong>
+        <small>Mapa oculto</small>
+      </span>
     </div>
   `;
 }
@@ -1526,13 +2077,20 @@ function getModeStatus(mode, progress = null) {
     }
   }
 
-  if (mode.id === MODE_IDS.TOWER && getTowerTotalStars(progress) > 0) {
-    return `${getTowerTotalStars(progress)}/24 estrellas`;
+  if (mode.id === MODE_IDS.TOWER) {
+    const totalStars = getTowerTotalStars(progress);
+    return totalStars > 0
+      ? `${totalStars}/${getTowerMaxStars()} estrellas`
+      : `${TOWER_LEVELS.length} niveles`;
   }
 
   if (mode.id === MODE_IDS.DAILY && getDailyCompletedCount(progress) > 0) {
     const streakStats = getDailyStreakStats(progress);
     return `${getDailyCompletedCount(progress)} dias | ${getDailyTotalStars(progress)} estrellas | racha ${streakStats.current}`;
+  }
+
+  if (mode.id === EXPLORATION_MODE_ID) {
+    return "Cofres, loot y niebla";
   }
 
   return mode.status;

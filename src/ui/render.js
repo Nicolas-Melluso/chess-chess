@@ -12,6 +12,9 @@ import { getTutorialLesson, TUTORIAL_LESSONS } from "../game/modes/tutorial.js";
 import {
   getDailyChallengeResult,
   getInfiniteSummary,
+  getNextTowerLevelId,
+  getTimeAttackRecords,
+  getTowerLevelResult,
   getWeeklyChallengeResult
 } from "../game/progress.js";
 import { replayCard } from "../game/replay.js";
@@ -25,6 +28,8 @@ import {
 import { renderAudioControl } from "./audioControls.js";
 import { icon } from "./icons.js";
 import { renderPieceSprite } from "./pieceSprites.js";
+
+const EXPLORATION_MODE_ID = MODE_IDS.EXPLORATION ?? "exploration";
 
 export function renderGame(root, state, options = {}) {
   const cardTransition = options.cardTransition ?? null;
@@ -228,6 +233,8 @@ function renderRunSummary(state, progress = null) {
   const isInfinite = state.modeId === MODE_IDS.INFINITE;
   const isTimeAttack = state.modeId === MODE_IDS.TIME_ATTACK;
   const isDaily = state.modeId === MODE_IDS.DAILY;
+  const isTower = state.modeId === MODE_IDS.TOWER;
+  const isExploration = state.modeId === EXPLORATION_MODE_ID;
   const isWeekly = isDaily && run.challengeType === WEEKLY_CHALLENGE_TYPE;
   const dailyChallenge = isDaily
     ? isWeekly
@@ -242,25 +249,113 @@ function renderRunSummary(state, progress = null) {
         ? "Tiempo terminado"
         : isDaily
           ? `${dailyChallenge.title} completado`
-          : finishReason;
+          : isTower
+            ? `${run.levelLabel ?? "Nivel"}: ${run.levelTitle ?? "Torre"} completado`
+            : isExploration
+              ? "Cofre resuelto"
+              : finishReason;
 
   return `
-    <section class="run-summary ${isTutorial ? "run-summary--tutorial" : ""} ${isInfinite ? "run-summary--infinite" : ""} ${isTimeAttack ? "run-summary--time" : ""} ${isDaily ? "run-summary--daily" : ""}" aria-label="Resumen de run">
+    <section class="run-summary ${isTutorial ? "run-summary--tutorial" : ""} ${isInfinite ? "run-summary--infinite" : ""} ${isTimeAttack ? "run-summary--time" : ""} ${isDaily ? "run-summary--daily" : ""} ${isTower ? "run-summary--tower" : ""} ${isExploration ? "run-summary--exploration" : ""}" aria-label="Resumen de run">
       <div class="run-summary__headline">
-        <span>${isTimeAttack ? "Registro final" : isInfinite ? "Resumen infinito" : isDaily ? (isWeekly ? "Weekly Challenge" : "Archivo Daily") : state.modeLabel}</span>
+        <span>${isTimeAttack ? "Registro final" : isInfinite ? "Resumen infinito" : isDaily ? (isWeekly ? "Weekly Challenge" : "Archivo Daily") : isTower ? "Piso completado" : isExploration ? "Exploracion" : state.modeLabel}</span>
         <strong>${summaryTitle}</strong>
         ${isTutorial ? "<p>Ya podes seguir con una partida real, probar niveles o repetir la practica.</p>" : ""}
         ${isInfinite ? `<p>${formatInfiniteRunResult(run)}. ${formatInfiniteRecordNote(run, progress)}</p>` : ""}
-        ${isTimeAttack ? `<p>${formatTimeAttackResult(run)}. Usa este registro para comparar tus proximos intentos.</p>` : ""}
-        ${isDaily ? `<p>${formatDailyRunResult(run)}. Tu marca queda guardada para ${isWeekly ? "esta semana" : "este dia"}.</p>` : ""}
+        ${isTimeAttack ? `<p>${formatTimeAttackResult(run)}. ${formatTimeAttackRecordNote(run, progress)}</p>` : ""}
+        ${isDaily ? `<p>${formatDailyRunResult(run)}. ${formatDailyRecordNote(run, progress)}</p>` : ""}
+        ${isTower ? `<p>${formatTowerRunResult(run)}. ${formatTowerRecordNote(run, progress)}</p>` : ""}
+        ${isExploration ? `<p>${formatExplorationRunResult(run)}. Las estrellas definen la calidad del loot al volver al mapa.</p>` : ""}
       </div>
       ${isTutorial ? renderTutorialCompleteActions() : ""}
       ${isInfinite ? renderInfiniteCompleteActions() : ""}
       ${isTimeAttack ? renderTimeAttackCompleteActions() : ""}
       ${isDaily ? renderDailyCompleteActions() : ""}
+      ${isTower ? renderTowerCompleteActions(run) : ""}
+      ${isExploration ? renderExplorationCompleteActions() : ""}
+      ${renderRunOutcome(state, progress)}
       ${isInfinite ? renderInfiniteFormalStats(run) : renderBasicRunStats(run, state)}
     </section>
   `;
+}
+
+function renderRunOutcome(state, progress = null) {
+  const outcome = getRunOutcome(state, progress);
+
+  return `
+    <div class="run-summary__outcome" aria-label="Lectura rapida de la run">
+      ${renderRunOutcomeCard("Resultado", outcome.result, "result")}
+      ${renderRunOutcomeCard("Record", outcome.record, "record")}
+      ${renderRunOutcomeCard("Siguiente", outcome.next, "next")}
+    </div>
+  `;
+}
+
+function renderRunOutcomeCard(label, value, type) {
+  return `
+    <span class="run-summary__outcome-card run-summary__outcome-card--${type}">
+      <small>${label}</small>
+      <strong>${value}</strong>
+    </span>
+  `;
+}
+
+function getRunOutcome(state, progress = null) {
+  const run = state.run ?? {};
+
+  if (state.modeId === MODE_IDS.TUTORIAL) {
+    return {
+      result: `${TUTORIAL_LESSONS.length} lecciones`,
+      record: "Practica completa",
+      next: "Infinito o Torre"
+    };
+  }
+
+  if (state.modeId === MODE_IDS.INFINITE) {
+    return {
+      result: `${formatCards(run.completedCards ?? 0)} | ${run.totalStars ?? 0} estrellas`,
+      record: formatInfiniteOutcomeRecord(run, progress),
+      next: "Nueva run"
+    };
+  }
+
+  if (state.modeId === MODE_IDS.TIME_ATTACK) {
+    return {
+      result: `${formatCards(run.completedCards ?? 0)} | ${run.totalStars ?? 0} estrellas`,
+      record: formatTimeAttackOutcomeRecord(run, progress),
+      next: "Intentar de nuevo"
+    };
+  }
+
+  if (state.modeId === MODE_IDS.DAILY) {
+    return {
+      result: `${run.totalStars ?? 0} estrellas | ${formatMoves(run.totalMoves ?? 0)}`,
+      record: formatDailyOutcomeRecord(run, progress),
+      next: "Siguiente pendiente"
+    };
+  }
+
+  if (state.modeId === MODE_IDS.TOWER) {
+    return {
+      result: `${run.totalStars ?? 0} estrellas | ${formatMoves(run.totalMoves ?? 0)}`,
+      record: formatTowerOutcomeRecord(run, progress),
+      next: getNextTowerLevelId(run.levelId) ? "Siguiente nivel" : "Repetir cumbre"
+    };
+  }
+
+  if (state.modeId === EXPLORATION_MODE_ID) {
+    return {
+      result: `${run.totalStars ?? 0} estrellas | ${formatMoves(run.totalMoves ?? 0)}`,
+      record: (run.totalStars ?? 0) > 0 ? "Loot disponible" : "Pierde vida",
+      next: "Volver al mapa"
+    };
+  }
+
+  return {
+    result: "Run cerrada",
+    record: "Sin registro",
+    next: "Ver modos"
+  };
 }
 
 function renderBasicRunStats(run = {}, state = {}) {
@@ -304,6 +399,68 @@ function formatDailyRunResult(run = {}) {
   return `${stars} estrellas, ${formatMoves(moves)} y ${formatResets(resets)}`;
 }
 
+function formatDailyRecordNote(run = {}, progress = null) {
+  const isWeekly = run.challengeType === WEEKLY_CHALLENGE_TYPE;
+  const result = isWeekly
+    ? getWeeklyChallengeResult(progress, run.challengeId)
+    : getDailyChallengeResult(progress, run.challengeId);
+
+  if (!result) {
+    return `Tu marca queda lista para guardarse en ${isWeekly ? "esta semana" : "este dia"}.`;
+  }
+
+  const runStars = run.totalStars ?? 0;
+  const runMoves = run.totalMoves ?? 0;
+  const runResets = run.totalResets ?? 0;
+  const isCurrentBest = isWeekly
+    ? result.stars === runStars &&
+      result.cards === (run.completedCards ?? 0) &&
+      result.moves === runMoves &&
+      result.resets === runResets
+    : result.stars === runStars &&
+      result.moves === runMoves &&
+      result.resets === runResets;
+
+  if (isCurrentBest) {
+    return `Mejor marca guardada para ${isWeekly ? "esta semana" : "este dia"}.`;
+  }
+
+  if (isWeekly) {
+    return `Tu mejor sigue siendo ${result.stars} estrellas, ${formatCards(result.cards)} y ${formatMoves(result.moves)}.`;
+  }
+
+  return `Tu mejor sigue siendo ${result.stars} estrellas, ${formatMoves(result.moves)} y ${formatDuration(result.elapsedMs)}.`;
+}
+
+function formatDailyOutcomeRecord(run = {}, progress = null) {
+  const isWeekly = run.challengeType === WEEKLY_CHALLENGE_TYPE;
+  const result = isWeekly
+    ? getWeeklyChallengeResult(progress, run.challengeId)
+    : getDailyChallengeResult(progress, run.challengeId);
+
+  if (!result) {
+    return isWeekly ? "Lista semanal" : "Lista diaria";
+  }
+
+  const runStars = run.totalStars ?? 0;
+  const runMoves = run.totalMoves ?? 0;
+  const runResets = run.totalResets ?? 0;
+  const isCurrentBest = isWeekly
+    ? result.stars === runStars &&
+      result.cards === (run.completedCards ?? 0) &&
+      result.moves === runMoves &&
+      result.resets === runResets
+    : result.stars === runStars &&
+      result.moves === runMoves &&
+      result.resets === runResets;
+
+  if (isCurrentBest) {
+    return "Mejor guardada";
+  }
+
+  return `${result.stars} estrellas`;
+}
+
 function formatTimeAttackResult(run = {}) {
   const cards = run.completedCards ?? 0;
   const stars = run.totalStars ?? 0;
@@ -311,6 +468,103 @@ function formatTimeAttackResult(run = {}) {
   const resets = run.totalResets ?? 0;
 
   return `${cards} cartas, ${stars} estrellas, ${formatMoves(moves)} y ${formatResets(resets)}`;
+}
+
+function formatTimeAttackRecordNote(run = {}, progress = null) {
+  const records = getTimeAttackRecords(progress);
+  const durationKey = String(run.durationSeconds ?? 0);
+  const bestRun = records.durations[durationKey]?.bestRun ?? null;
+
+  if (!bestRun) {
+    return "Este cierre queda listo para guardarse como record local.";
+  }
+
+  if (
+    bestRun.cards === (run.completedCards ?? 0) &&
+    bestRun.stars === (run.totalStars ?? 0) &&
+    bestRun.moves === (run.totalMoves ?? 0) &&
+    bestRun.resets === (run.totalResets ?? 0)
+  ) {
+    return "Nuevo mejor record local de esta duracion.";
+  }
+
+  return `Mejor local: ${formatCards(bestRun.cards)}, ${bestRun.stars} estrellas y ${formatEfficiency(bestRun.averageEfficiency)}.`;
+}
+
+function formatTimeAttackOutcomeRecord(run = {}, progress = null) {
+  const records = getTimeAttackRecords(progress);
+  const durationKey = String(run.durationSeconds ?? 0);
+  const bestRun = records.durations[durationKey]?.bestRun ?? null;
+
+  if (!bestRun) {
+    return "Listo para guardar";
+  }
+
+  if (
+    bestRun.cards === (run.completedCards ?? 0) &&
+    bestRun.stars === (run.totalStars ?? 0) &&
+    bestRun.moves === (run.totalMoves ?? 0) &&
+    bestRun.resets === (run.totalResets ?? 0)
+  ) {
+    return "Nuevo record";
+  }
+
+  return `${formatCards(bestRun.cards)} | ${bestRun.stars} estrellas`;
+}
+
+function formatTowerRunResult(run = {}) {
+  const stars = run.totalStars ?? 0;
+  const moves = run.totalMoves ?? 0;
+  const resets = run.totalResets ?? 0;
+
+  return `${stars} estrellas, ${formatMoves(moves)} y ${formatResets(resets)}`;
+}
+
+function formatExplorationRunResult(run = {}) {
+  const stars = run.totalStars ?? 0;
+  const moves = run.totalMoves ?? 0;
+  const resets = run.totalResets ?? 0;
+  const result = stars > 0 ? `${stars} estrellas` : "sin estrellas";
+
+  return `Cofre ${run.chestId ?? "explorado"} cerrado con ${result}, ${formatMoves(moves)} y ${formatResets(resets)}`;
+}
+
+function formatTowerRecordNote(run = {}, progress = null) {
+  const result = getTowerLevelResult(progress, run.levelId);
+
+  if (!result) {
+    return "Este resultado queda listo para guardarse en la torre.";
+  }
+
+  const isCurrentBest =
+    result.stars === (run.totalStars ?? 0) &&
+    result.moves === (run.totalMoves ?? 0) &&
+    result.resets === (run.totalResets ?? 0);
+
+  if (isCurrentBest) {
+    return "Mejor marca del nivel actualizada.";
+  }
+
+  return `Mejor del nivel: ${result.stars} estrellas, ${formatMoves(result.moves)} y ${formatResets(result.resets)}.`;
+}
+
+function formatTowerOutcomeRecord(run = {}, progress = null) {
+  const result = getTowerLevelResult(progress, run.levelId);
+
+  if (!result) {
+    return "Listo para torre";
+  }
+
+  const isCurrentBest =
+    result.stars === (run.totalStars ?? 0) &&
+    result.moves === (run.totalMoves ?? 0) &&
+    result.resets === (run.totalResets ?? 0);
+
+  if (isCurrentBest) {
+    return "Mejor nivel";
+  }
+
+  return `${result.stars} estrellas | ${formatMoves(result.moves)}`;
 }
 
 function formatInfiniteRunResult(run = {}) {
@@ -340,6 +594,26 @@ function formatInfiniteRecordNote(run = {}, progress = null) {
   }
 
   return `Mejor local: ${formatCards(bestRun.cards)}, ${bestRun.stars} estrellas y ${formatEfficiency(bestRun.averageEfficiency)}.`;
+}
+
+function formatInfiniteOutcomeRecord(run = {}, progress = null) {
+  const summary = getInfiniteSummary(progress);
+  const bestRun = summary.bestRun;
+
+  if (!bestRun) {
+    return "Listo para guardar";
+  }
+
+  if (
+    (bestRun.seed || "") === (run.seed || "") &&
+    bestRun.cards === (run.completedCards ?? 0) &&
+    bestRun.stars === (run.totalStars ?? 0) &&
+    bestRun.moves === (run.totalMoves ?? 0)
+  ) {
+    return "Nuevo mejor";
+  }
+
+  return `${formatCards(bestRun.cards)} | ${bestRun.stars} estrellas`;
 }
 
 function renderTutorialCompleteActions() {
@@ -409,6 +683,42 @@ function renderDailyCompleteActions() {
       <button class="daily-complete-button" data-menu-action="home" type="button">
         ${icon("map")}
         <span>Ver archivo</span>
+      </button>
+    </div>
+  `;
+}
+
+function renderTowerCompleteActions(run = {}) {
+  const hasNextLevel = Boolean(getNextTowerLevelId(run.levelId));
+
+  return `
+    <div class="tower-complete-actions" aria-label="Acciones de torre">
+      <button class="tower-complete-button tower-complete-button--primary" data-menu-action="start-tower" type="button">
+        ${icon("map")}
+        <span>${hasNextLevel ? "Siguiente nivel" : "Repetir cumbre"}</span>
+      </button>
+      <button class="tower-complete-button" data-menu-action="restart-tower-level" type="button">
+        ${icon("reset")}
+        <span>Reintentar nivel</span>
+      </button>
+      <button class="tower-complete-button" data-menu-action="open-tower" type="button">
+        ${icon("map")}
+        <span>Ver torre</span>
+      </button>
+    </div>
+  `;
+}
+
+function renderExplorationCompleteActions() {
+  return `
+    <div class="exploration-complete-actions" aria-label="Acciones de exploracion">
+      <button class="exploration-complete-button exploration-complete-button--primary" data-menu-action="return-exploration" type="button">
+        ${icon("compass")}
+        <span>Volver al mapa</span>
+      </button>
+      <button class="exploration-complete-button" data-menu-action="new-exploration" type="button">
+        ${icon("shuffle")}
+        <span>Nueva expedicion</span>
       </button>
     </div>
   `;
@@ -486,6 +796,16 @@ function renderModeInfo(state, progress = null) {
         <span>${icon("tutorial")} Tutorial</span>
         <strong>${Math.min(state.currentCardNumber, TUTORIAL_LESSONS.length)}/${TUTORIAL_LESSONS.length}</strong>
         <small>Practica guiada</small>
+      </div>
+    `;
+  }
+
+  if (state.modeId === EXPLORATION_MODE_ID) {
+    return `
+      <div class="mode-info mode-info--exploration">
+        <span>${icon("compass")} Exploracion</span>
+        <strong>${state.run?.chestId ?? "Cofre"}</strong>
+        <small>Una carta | loot segun estrellas</small>
       </div>
     `;
   }

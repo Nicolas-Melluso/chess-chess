@@ -8,7 +8,7 @@ import {
   selectCell,
   transformTarget,
   undo
-} from "./game/state.js";
+} from "./game/state.js?exploration-v1";
 import {
   DAILY_CHALLENGE_TYPE,
   WEEKLY_CHALLENGE_TYPE,
@@ -20,9 +20,18 @@ import {
   getPreviousDailyMonthKey,
   isDailyChallengeAvailable
 } from "./game/modes/daily.js";
-import { MODE_IDS } from "./game/modes/registry.js";
+import { MODE_IDS } from "./game/modes/registry.js?exploration-v1";
 import { TIME_ATTACK_DURATIONS } from "./game/modes/timeAttack.js";
 import { TOWER_LEVELS } from "./game/modes/tower.js";
+import {
+  completeExplorationChest,
+  createExplorationState,
+  getChestAt,
+  getChestById,
+  moveExplorer,
+  moveExplorerTo,
+  startExplorationChestAttempt
+} from "./game/exploration.js";
 import {
   getNextDailyChallengeToPlay,
   getNextTowerLevelId,
@@ -40,8 +49,8 @@ import {
 } from "./game/progress.js";
 import { createGameSeed } from "./game/seededRandom.js";
 import { createSoundEngine } from "./audio/sound.js";
-import { renderHome } from "./ui/home.js";
-import { renderGame } from "./ui/render.js";
+import { renderHome } from "./ui/home.js?exploration-v1";
+import { renderGame } from "./ui/render.js?exploration-v1";
 
 const root = document.querySelector("#app");
 const CARD_DEAL_DURATION_MS = 1500;
@@ -49,12 +58,14 @@ const CARD_ADVANCE_FEEDBACK_DELAY_MS = 90;
 const RUN_COMPLETE_SETTLE_MS = 520;
 const TARGET_CARD_ACTION_DURATION_MS = 420;
 const RUNTIME_TICK_MS = 250;
+const EXPLORATION_MODE_ID = MODE_IDS.EXPLORATION ?? "exploration";
 let screen = "home";
 let homeView = "modes";
 let selectedModeId = MODE_IDS.INFINITE;
 let seedDraft = createGameSeed();
 let progressState = loadProgress();
 let modeOptionsDraft = createDefaultModeOptions(progressState);
+let explorationState = createExplorationState(createGameSeed());
 let gameState = null;
 let cardAdvanceTimer = null;
 let cardAnimationTimer = null;
@@ -66,6 +77,7 @@ let cardTransition = null;
 let pendingAdvanceState = null;
 let selectedReviewCardNumber = null;
 let selectedReviewStepNumber = null;
+const syncedExplorationRunIds = new Set();
 const soundEngine = createSoundEngine();
 let audioSettings = soundEngine.getSettings();
 
@@ -261,6 +273,29 @@ root.addEventListener("click", (event) => {
   commitGameAction(targetCardAction);
 });
 
+window.addEventListener("keydown", (event) => {
+  if (screen !== "home" || homeView !== "exploration") {
+    return;
+  }
+
+  const direction = {
+    ArrowUp: "up",
+    ArrowRight: "right",
+    ArrowDown: "down",
+    ArrowLeft: "left"
+  }[event.key];
+
+  if (!direction) {
+    return;
+  }
+
+  event.preventDefault();
+  const previousState = explorationState;
+  explorationState = moveExplorer(explorationState, direction);
+  soundEngine.play(explorationState === previousState ? "invalid" : "move");
+  render();
+});
+
 function render() {
   if (screen === "home") {
     renderHome(root, {
@@ -271,6 +306,7 @@ function render() {
       progress: progressState,
       hasActiveRun: Boolean(gameState),
       activeRun: gameState?.run,
+      explorationState,
       audioSettings
     });
     scrollSelectedTowerLevelIntoView();
@@ -362,6 +398,9 @@ function handleMenuAction(action, button = null) {
 
   if (action === "open-tower") {
     selectedModeId = MODE_IDS.TOWER;
+    selectedReviewCardNumber = null;
+    selectedReviewStepNumber = null;
+    screen = "home";
     homeView = "tower";
     render();
     return;
@@ -375,6 +414,9 @@ function handleMenuAction(action, button = null) {
 
   if (action === "open-daily") {
     selectedModeId = MODE_IDS.DAILY;
+    selectedReviewCardNumber = null;
+    selectedReviewStepNumber = null;
+    screen = "home";
     homeView = "daily";
     render();
     return;
@@ -387,6 +429,9 @@ function handleMenuAction(action, button = null) {
   }
 
   if (action === "open-records") {
+    selectedReviewCardNumber = null;
+    selectedReviewStepNumber = null;
+    screen = "home";
     homeView = "records";
     render();
     return;
@@ -395,6 +440,101 @@ function handleMenuAction(action, button = null) {
   if (action === "close-records") {
     homeView = "modes";
     render();
+    return;
+  }
+
+  if (action === "open-collection") {
+    selectedReviewCardNumber = null;
+    selectedReviewStepNumber = null;
+    screen = "home";
+    homeView = "collection";
+    render();
+    return;
+  }
+
+  if (action === "close-collection") {
+    homeView = "modes";
+    render();
+    return;
+  }
+
+  if (action === "open-exploration") {
+    selectedModeId = EXPLORATION_MODE_ID;
+    selectedReviewCardNumber = null;
+    selectedReviewStepNumber = null;
+    screen = "home";
+    homeView = "exploration";
+    render();
+    return;
+  }
+
+  if (action === "close-exploration") {
+    homeView = "modes";
+    render();
+    return;
+  }
+
+  if (action === "return-exploration") {
+    selectedModeId = EXPLORATION_MODE_ID;
+    selectedReviewCardNumber = null;
+    selectedReviewStepNumber = null;
+    if (gameState?.modeId === EXPLORATION_MODE_ID) {
+      gameState = null;
+    }
+    screen = "home";
+    homeView = "exploration";
+    render();
+    return;
+  }
+
+  if (action === "new-exploration") {
+    explorationState = createExplorationState(createGameSeed());
+    if (gameState?.modeId === EXPLORATION_MODE_ID) {
+      gameState = null;
+    }
+    selectedModeId = EXPLORATION_MODE_ID;
+    homeView = "exploration";
+    screen = "home";
+    render();
+    return;
+  }
+
+  if (action === "move-explorer") {
+    const previousState = explorationState;
+    explorationState = moveExplorer(explorationState, button?.dataset.direction);
+    soundEngine.play(explorationState === previousState ? "invalid" : "move");
+    render();
+    return;
+  }
+
+  if (action === "move-explorer-to") {
+    const previousState = explorationState;
+    explorationState = moveExplorerTo(explorationState, {
+      x: Number(button?.dataset.x),
+      y: Number(button?.dataset.y)
+    });
+    soundEngine.play(explorationState === previousState ? "invalid" : "move");
+    render();
+    return;
+  }
+
+  if (action === "open-exploration-chest") {
+    const chest = getChestAt(explorationState, explorationState.player);
+
+    if (!chest || chest.opened || explorationState.gameOver) {
+      soundEngine.play("invalid");
+      render();
+      return;
+    }
+
+    explorationState = startExplorationChestAttempt(explorationState, chest.id);
+    const activeChest = getChestById(explorationState, chest.id) ?? chest;
+
+    startModeRun(EXPLORATION_MODE_ID, {
+      mapSeed: explorationState.seed,
+      chestId: activeChest.id,
+      attempt: activeChest.attempts ?? 1
+    });
     return;
   }
 
@@ -523,6 +663,14 @@ function handleMenuAction(action, button = null) {
     startModeRun(
       MODE_IDS.DAILY,
       gameState?.modeOptions ?? getSelectedModeOptions(MODE_IDS.DAILY)
+    );
+    return;
+  }
+
+  if (action === "restart-tower-level") {
+    startModeRun(
+      MODE_IDS.TOWER,
+      gameState?.modeOptions ?? getSelectedModeOptions(MODE_IDS.TOWER)
     );
     return;
   }
@@ -811,6 +959,9 @@ function createDefaultModeOptions(progress = null) {
     },
     [MODE_IDS.TOWER]: {
       levelId: getNextTowerLevelToPlay(progress)
+    },
+    [EXPLORATION_MODE_ID]: {
+      mapSeed: "CC-EXPLORE"
     }
   };
 }
@@ -868,7 +1019,8 @@ function isStartMenuAction(action) {
     "restart-tutorial",
     "restart-time-attack",
     "start-next-daily",
-    "restart-daily"
+    "restart-daily",
+    "restart-tower-level"
   ].includes(action);
 }
 
@@ -1063,6 +1215,21 @@ function syncProgressFromCompletedRun(state) {
         weeklyId: nextWeekly?.id ?? getDefaultWeeklyId()
       }
     };
+    return;
+  }
+
+  if (state.modeId === EXPLORATION_MODE_ID) {
+    const runId = state.run?.id;
+
+    if (runId && syncedExplorationRunIds.has(runId)) {
+      return;
+    }
+
+    if (runId) {
+      syncedExplorationRunIds.add(runId);
+    }
+
+    explorationState = completeExplorationChest(explorationState, completedCard);
     return;
   }
 

@@ -22,8 +22,8 @@ Este es el orden decidido para avanzar sin romper lo construido:
 1. Pulir el loop principal.
 2. Contenido real.
 3. Identidad.
-4. Logros.
-5. Colecciones de insignias, piezas, skins de tablero y skins de piezas.
+4. Expandir logros.
+5. Expandir colecciones de insignias, piezas, skins de tablero y skins de piezas.
 6. Modo exploracion procedural con mapa, niebla, cofres, vidas y loot.
 
 Todo lo que aparezca despues debe entrar como detalle de una de estas capas o quedar en backlog futuro.
@@ -45,9 +45,10 @@ Todo lo que aparezca despues debe entrar como detalle de una de estas capas o qu
 - Animaciones y feedback visual.
 - Selector de modos desde la primera pantalla.
 - Modo Contra Reloj con duraciones de 2, 5 y 10 minutos.
-- Modo Daily local con desafios del 1 al 10 de junio de 2026.
-- Modo Torre inicial con 8 niveles, limite de movimientos y estrellas guardadas por nivel.
+- Modo Daily/Weekly local con archivo anual 2026, futuros bloqueados y progreso local.
+- Modo Torre inicial con 12 niveles tematicos, limite de movimientos y estrellas guardadas por nivel.
 - Modo Tutorial inicial con 5 lecciones guiadas.
+- Logros y coleccion v1 con desbloqueos locales derivados del progreso.
 
 ### Lectura correcta del estado actual
 
@@ -146,6 +147,8 @@ Objetivo:
 
 - Dar objetivos de mediano plazo sin alterar la justicia competitiva.
 
+Estado: v1 implementada con logros locales derivados del progreso de Infinito, Contra reloj, Daily/Weekly y Torre.
+
 Ejemplos:
 
 - Completar 10 cartas.
@@ -159,16 +162,18 @@ Ejemplos:
 
 Criterios:
 
-- Los logros se guardan localmente.
-- El jugador ve progreso parcial.
+- Los logros se calculan desde progreso local. Estado: implementado.
+- El jugador ve progreso parcial. Estado: implementado.
 - Los logros no obligan a jugar un unico modo.
-- Los logros pueden entregar cosmeticos.
+- Los logros pueden entregar cosmeticos. Estado: implementado como desbloqueo de coleccion v1.
 
 ## Capa 5: Colecciones
 
 Objetivo:
 
 - Crear recompensas coleccionables que motiven sin dar ventaja mecanica.
+
+Estado: v1 implementada con insignias, skins de tablero y sets de piezas desbloqueables por logros.
 
 Tipos:
 
@@ -187,11 +192,13 @@ Reglas:
 
 Criterios:
 
-- Existe inventario local.
-- Existe equipamiento visual.
-- Se puede ver que items faltan.
+- Existe inventario local. Estado: implementado como coleccion derivada del progreso.
+- Existe equipamiento visual. Estado: pendiente.
+- Se puede ver que items faltan. Estado: implementado.
 
 ## Capa 6: Modo exploracion procedural
+
+Estado: v1 jugable implementada.
 
 Objetivo:
 
@@ -242,12 +249,52 @@ Loot:
 - 1 estrella: comun con baja chance raro.
 - 0 estrellas: sin loot y pierde vida.
 
+Evolucion pendiente:
+
+- Cambiar la exploracion para que el jugador no pueda revelar todo solo caminando en campo abierto.
+- Definir reglas de descubrimiento mas interesantes: zonas bloqueadas, puertas, llaves, paredes, caminos y areas que se desbloquean al resolver cofres o eventos.
+- Conectar loot con recompensas reales: skins de tablero, skins de piezas, insignias, marcos de carta y cosmeticos equipables.
+- Implementar drops por porcentaje y rareza: comun, raro, epico, legendario y posibles drops secretos.
+- Crear un sistema de mapas disenados a mano con matriz simple para completar valores.
+- Permitir mezclar mapas manuales con variaciones procedurales controladas.
+- Agregar escaleras, puertas o portales para pasar al siguiente nivel de exploracion.
+- Convertir la exploracion en una cadena de pisos o zonas, no un unico mapa aislado.
+
+Formato sugerido para mapas manuales:
+
+- Usar una matriz de strings o caracteres legibles.
+- `.` camino libre.
+- `#` pared o zona bloqueada.
+- `P` posicion inicial del peon.
+- `C` cofre.
+- `D` puerta.
+- `K` llave.
+- `S` escalera o salida al siguiente nivel.
+- `?` evento sorpresa.
+- `~` terreno especial o peligro.
+
+Ejemplo conceptual:
+
+```text
+#########
+#P..C..S#
+#.###.#.#
+#..K..D.#
+#...?...#
+#########
+```
+
 Criterios:
 
-- El modo usa las mismas reglas base del puzzle.
-- El mapa y los cofres se pueden reproducir con seed.
-- La run de exploracion guarda vida, posicion, mapa explorado y cofres abiertos.
-- El jugador entiende por que gano o perdio loot.
+- El modo usa las mismas reglas base del puzzle. Estado: implementado.
+- El mapa y los cofres se pueden reproducir con seed. Estado: implementado.
+- La run de exploracion guarda vida, posicion, mapa explorado y cofres abiertos durante la sesion. Estado: implementado en memoria.
+- El jugador entiende por que gano o perdio loot. Estado: implementado en resumen y panel de mapa.
+- Persistencia profunda de la expedicion entre recargas. Estado: pendiente.
+- Inventario/equipamiento conectado al loot. Estado: pendiente.
+- Editor o definicion manual de mapas por matriz. Estado: pendiente.
+- Puertas, escaleras y continuidad entre niveles. Estado: pendiente.
+- Bloqueo/desbloqueo de areas con progresion real. Estado: pendiente.
 
 ## Fase 1: Loop base
 
@@ -402,14 +449,16 @@ Objetivo:
 
 - Crear desafios competitivos con la misma seed para todos.
 
-Estado: Daily local inicial implementado para junio 1-10 de 2026.
+Estado: Daily/Weekly local implementado para el archivo anual 2026, con dias futuros bloqueados y ranking local.
 
-Version local inicial:
+Version local actual:
 
 - Seed por fecha.
 - Daily de una mini-run.
 - Weekly mas largo.
 - Ranking local.
+- Racha diaria local.
+- Sugerencia de siguiente desafio pendiente.
 
 Version global futura:
 
@@ -593,7 +642,7 @@ Objetivo:
 
 - Crear progresion tipo Candy Crush.
 
-Estado: primera version implementada con 8 niveles deterministas de una carta, estrellas locales por nivel y desbloqueo progresivo.
+Estado: primera version expandida implementada con 12 niveles deterministas de una carta, tematicas de ascenso, estrellas locales por nivel y desbloqueo progresivo.
 
 Crear:
 

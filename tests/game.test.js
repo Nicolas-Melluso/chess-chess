@@ -28,8 +28,18 @@ import {
 import { replayCard, validateCardReplay } from "../src/game/replay.js";
 import { createGameSeed } from "../src/game/seededRandom.js";
 import { TIME_ATTACK_DURATIONS } from "../src/game/modes/timeAttack.js";
-import { TOWER_LEVELS } from "../src/game/modes/tower.js";
+import { TOWER_LEVELS, getTowerMaxStars } from "../src/game/modes/tower.js";
 import { TUTORIAL_LESSONS } from "../src/game/modes/tutorial.js";
+import {
+  completeExplorationChest,
+  createExplorationState,
+  getChestAt,
+  getExplorationStats,
+  moveExplorer,
+  startExplorationChestAttempt
+} from "../src/game/exploration.js";
+import { getAchievementStates, getAchievementStats } from "../src/game/achievements.js";
+import { getCollectionStates, getCollectionStats } from "../src/game/collections.js";
 import {
   PROGRESS_STORAGE_KEY,
   createEmptyProgress,
@@ -99,6 +109,7 @@ assert.equal(listGameModes().some((mode) => mode.id === MODE_IDS.TIME_ATTACK), t
 assert.equal(listGameModes().some((mode) => mode.id === MODE_IDS.DAILY), true);
 assert.equal(listGameModes().some((mode) => mode.id === MODE_IDS.TOWER), true);
 assert.equal(listGameModes().some((mode) => mode.id === MODE_IDS.TUTORIAL), true);
+assert.equal(listGameModes().some((mode) => mode.id === MODE_IDS.EXPLORATION), true);
 assert.equal(createGameSeed(() => 0).length, 9);
 assert.match(createGameSeed(() => 0), /^CC-[A-Z2-9]{6}$/);
 
@@ -178,6 +189,12 @@ assert.match(finishedTimeAttackRenderRoot.innerHTML, /run-summary--time/);
 assert.match(finishedTimeAttackRenderRoot.innerHTML, /Registro final/);
 assert.match(finishedTimeAttackRenderRoot.innerHTML, /Tiempo terminado/);
 assert.match(finishedTimeAttackRenderRoot.innerHTML, /2 cartas, 6 estrellas, 9 movs y 0 reinicios/);
+assert.match(finishedTimeAttackRenderRoot.innerHTML, /run-summary__outcome/);
+assert.match(finishedTimeAttackRenderRoot.innerHTML, /Resultado/);
+assert.match(finishedTimeAttackRenderRoot.innerHTML, /Record/);
+assert.match(finishedTimeAttackRenderRoot.innerHTML, /Siguiente/);
+assert.match(finishedTimeAttackRenderRoot.innerHTML, /2 cartas \| 6 estrellas/);
+assert.match(finishedTimeAttackRenderRoot.innerHTML, /Listo para guardar/);
 assert.match(finishedTimeAttackRenderRoot.innerHTML, /Intentar de nuevo/);
 assert.match(finishedTimeAttackRenderRoot.innerHTML, /data-menu-action="restart-time-attack"/);
 const timeAttackProgress = recordTimeAttackRunResult(
@@ -336,18 +353,23 @@ assert.equal(getWeeklyCompletedCount(weeklyProgress), 1);
 assert.equal(getWeeklyTotalStars(weeklyProgress), 13);
 assert.equal(getNextWeeklyChallengeToPlay(weeklyProgress, new Date(2026, 5, 7)).id, "2026-W02");
 
+const finalTowerLevel = TOWER_LEVELS.at(-1);
+const finalTowerLevelId = finalTowerLevel.id;
+const finalTowerMaxStars = getTowerMaxStars();
+assert.equal(TOWER_LEVELS.length, 12);
+assert.equal(finalTowerMaxStars, 36);
+
 const towerState = createGameState({
   modeId: MODE_IDS.TOWER,
   modeOptions: {
-    levelId: "tower-08"
+    levelId: finalTowerLevelId
   },
   startedAt: 3000
 });
-assert.equal(TOWER_LEVELS.length, 8);
 assert.equal(towerState.modeId, MODE_IDS.TOWER);
 assert.equal(towerState.modeLabel, "Torre");
-assert.equal(towerState.seed, "CC-TOWER-08");
-assert.equal(towerState.run.levelId, "tower-08");
+assert.equal(towerState.seed, finalTowerLevel.seed);
+assert.equal(towerState.run.levelId, finalTowerLevelId);
 assert.ok(towerState.moveLimit >= towerState.optimalMoves);
 assert.equal(towerState.starTargets.one, towerState.moveLimit);
 const completedTowerState = advanceToNextCard({
@@ -386,11 +408,11 @@ const firstTowerProgress = recordTowerLevelResult(
   },
   5000
 );
-assert.equal(getTowerLevelResult(firstTowerProgress, "tower-08").stars, 2);
+assert.equal(getTowerLevelResult(firstTowerProgress, finalTowerLevelId).stars, 2);
 assert.equal(getTowerTotalStars(firstTowerProgress), 2);
 assert.equal(isTowerLevelUnlocked(createEmptyProgress(), "tower-01"), true);
 assert.equal(isTowerLevelUnlocked(createEmptyProgress(), "tower-02"), false);
-assert.equal(resolveTowerLevelId(createEmptyProgress(), "tower-08"), "tower-01");
+assert.equal(resolveTowerLevelId(createEmptyProgress(), finalTowerLevelId), "tower-01");
 assert.equal(getNextTowerLevelId("tower-01"), "tower-02");
 
 const towerFirstLevelProgress = recordTowerLevelResult(
@@ -399,7 +421,7 @@ const towerFirstLevelProgress = recordTowerLevelResult(
   5500
 );
 assert.equal(isTowerLevelUnlocked(towerFirstLevelProgress, "tower-02"), true);
-assert.equal(resolveTowerLevelId(towerFirstLevelProgress, "tower-08"), "tower-02");
+assert.equal(resolveTowerLevelId(towerFirstLevelProgress, finalTowerLevelId), "tower-02");
 const betterTowerProgress = recordTowerLevelResult(
   firstTowerProgress,
   {
@@ -411,8 +433,8 @@ const betterTowerProgress = recordTowerLevelResult(
   },
   6000
 );
-assert.equal(getTowerLevelResult(betterTowerProgress, "tower-08").stars, 3);
-assert.equal(getTowerLevelResult(betterTowerProgress, "tower-08").moves, 5);
+assert.equal(getTowerLevelResult(betterTowerProgress, finalTowerLevelId).stars, 3);
+assert.equal(getTowerLevelResult(betterTowerProgress, finalTowerLevelId).moves, 5);
 assert.equal(getTowerTotalStars(betterTowerProgress), 3);
 const worseTowerProgress = recordTowerLevelResult(
   betterTowerProgress,
@@ -426,13 +448,75 @@ const worseTowerProgress = recordTowerLevelResult(
   7000
 );
 assert.deepEqual(
-  getTowerLevelResult(worseTowerProgress, "tower-08"),
-  getTowerLevelResult(betterTowerProgress, "tower-08")
+  getTowerLevelResult(worseTowerProgress, finalTowerLevelId),
+  getTowerLevelResult(betterTowerProgress, finalTowerLevelId)
 );
 const fakeStorage = createFakeStorage();
 saveProgress(betterTowerProgress, fakeStorage);
 assert.equal(fakeStorage.has(PROGRESS_STORAGE_KEY), true);
 assert.deepEqual(loadProgress(fakeStorage), betterTowerProgress);
+
+let explorationMapState = createExplorationState("CC-EXP-TEST");
+const explorationMapStateAgain = createExplorationState("CC-EXP-TEST");
+assert.equal(explorationMapState.size, explorationMapStateAgain.size);
+assert.deepEqual(explorationMapState.chests, explorationMapStateAgain.chests);
+assert.equal(getExplorationStats(explorationMapState).lives, 5);
+assert.equal(getExplorationStats(explorationMapState).openedChests, 0);
+assert.ok(getExplorationStats(explorationMapState).totalChests > 0);
+const movedExplorationMap = moveExplorer(explorationMapState, "right");
+assert.equal(movedExplorationMap.player.x, explorationMapState.player.x + 1);
+assert.equal(movedExplorationMap.player.y, explorationMapState.player.y);
+assert.equal(getChestAt(explorationMapState, explorationMapState.player), null);
+const explorationChest = explorationMapState.chests[0];
+explorationMapState = startExplorationChestAttempt(explorationMapState, explorationChest.id);
+assert.equal(explorationMapState.activeChestId, explorationChest.id);
+assert.equal(explorationMapState.chests[0].attempts, 1);
+explorationMapState = completeExplorationChest(explorationMapState, {
+  modeOptions: {
+    chestId: explorationChest.id
+  },
+  stars: 3,
+  moves: 4
+});
+assert.equal(getExplorationStats(explorationMapState).openedChests, 1);
+assert.equal(explorationMapState.loot.length, 1);
+assert.equal(explorationMapState.chests[0].opened, true);
+
+let failedExplorationMap = createExplorationState("CC-EXP-FAIL");
+const failedChest = failedExplorationMap.chests[0];
+failedExplorationMap = startExplorationChestAttempt(failedExplorationMap, failedChest.id);
+failedExplorationMap = completeExplorationChest(failedExplorationMap, {
+  modeOptions: {
+    chestId: failedChest.id
+  },
+  stars: 0,
+  moves: 12
+});
+assert.equal(failedExplorationMap.lives, 4);
+assert.equal(failedExplorationMap.chests[0].opened, false);
+
+const explorationState = createGameState({
+  modeId: MODE_IDS.EXPLORATION,
+  modeOptions: {
+    mapSeed: "CC-EXP-TEST",
+    chestId: explorationChest.id,
+    attempt: 1
+  },
+  startedAt: 8800
+});
+assert.equal(explorationState.modeId, MODE_IDS.EXPLORATION);
+assert.equal(explorationState.modeLabel, "Exploracion");
+assert.equal(explorationState.run.totalCards, 1);
+assert.equal(explorationState.run.chestId, explorationChest.id);
+const completedExplorationState = advanceToNextCard({
+  ...explorationState,
+  target: explorationState.board,
+  solved: true,
+  moves: 0,
+  currentCardResult: createCardResult(0, explorationState.starTargets)
+});
+assert.equal(completedExplorationState.run.status, "finished");
+assert.equal(completedExplorationState.completedHistory[0].modeId, MODE_IDS.EXPLORATION);
 
 const audioStorage = createFakeStorage();
 const soundEngine = createSoundEngine(audioStorage);
@@ -481,6 +565,7 @@ assert.match(homeRoot.innerHTML, /Tutorial/);
 assert.match(homeRoot.innerHTML, /Contra reloj/);
 assert.match(homeRoot.innerHTML, /Daily/);
 assert.match(homeRoot.innerHTML, /Torre/);
+assert.match(homeRoot.innerHTML, /Exploracion/);
 assert.match(homeRoot.innerHTML, /Historia/);
 assert.match(homeRoot.innerHTML, /1v1/);
 assert.match(homeRoot.innerHTML, /Records/);
@@ -536,6 +621,25 @@ assert.match(timeAttackHomeRoot.innerHTML, /option-chip--active/);
 assert.match(timeAttackHomeRoot.innerHTML, /menu-preview-card--time/);
 assert.match(timeAttackHomeRoot.innerHTML, /time-preview-clock/);
 assert.match(timeAttackHomeRoot.innerHTML, /time-preview-durations/);
+assert.match(timeAttackHomeRoot.innerHTML, /time-preview-stage--300/);
+assert.match(timeAttackHomeRoot.innerHTML, /--time-preview-cycle: 4.8s/);
+assert.match(timeAttackHomeRoot.innerHTML, /5:00/);
+assert.match(timeAttackHomeRoot.innerHTML, /time-preview-duration--active[\s\S]*5/);
+
+const tenMinuteTimeAttackHomeRoot = { innerHTML: "" };
+renderHome(tenMinuteTimeAttackHomeRoot, {
+  seed: "clock-seed",
+  selectedModeId: MODE_IDS.TIME_ATTACK,
+  modeOptions: {
+    [MODE_IDS.TIME_ATTACK]: {
+      durationSeconds: 600
+    }
+  }
+});
+assert.match(tenMinuteTimeAttackHomeRoot.innerHTML, /time-preview-stage--600/);
+assert.match(tenMinuteTimeAttackHomeRoot.innerHTML, /--time-preview-cycle: 6.2s/);
+assert.match(tenMinuteTimeAttackHomeRoot.innerHTML, /10:00/);
+assert.match(tenMinuteTimeAttackHomeRoot.innerHTML, /time-preview-duration--active[\s\S]*10/);
 
 const tutorialHomeRoot = { innerHTML: "" };
 renderHome(tutorialHomeRoot, {
@@ -652,6 +756,10 @@ renderGame(completedDailyRenderRoot, completedDailyState, {
 assert.match(completedDailyRenderRoot.innerHTML, /run-summary--daily/);
 assert.match(completedDailyRenderRoot.innerHTML, /Archivo Daily/);
 assert.match(completedDailyRenderRoot.innerHTML, /Daily 4 de junio completado/);
+assert.match(completedDailyRenderRoot.innerHTML, /Mejor marca guardada para este dia/);
+assert.match(completedDailyRenderRoot.innerHTML, /run-summary__outcome/);
+assert.match(completedDailyRenderRoot.innerHTML, /3 estrellas \| 0 movs/);
+assert.match(completedDailyRenderRoot.innerHTML, /Mejor guardada/);
 assert.match(completedDailyRenderRoot.innerHTML, /Siguiente pendiente/);
 assert.match(completedDailyRenderRoot.innerHTML, /data-menu-action="start-next-daily"/);
 assert.match(completedDailyRenderRoot.innerHTML, /Reintentar este dia/);
@@ -661,15 +769,15 @@ renderHome(towerHomeRoot, {
   selectedModeId: MODE_IDS.TOWER,
   modeOptions: {
     [MODE_IDS.TOWER]: {
-      levelId: "tower-08"
+      levelId: finalTowerLevelId
     }
   },
   progress: betterTowerProgress
 });
 assert.match(towerHomeRoot.innerHTML, /Subir torre/);
-assert.match(towerHomeRoot.innerHTML, /Nivel 8: Cumbre/);
+assert.match(towerHomeRoot.innerHTML, /Nivel 12: Cumbre/);
 assert.match(towerHomeRoot.innerHTML, /Mejor: 3 estrellas, 5 movs/);
-assert.match(towerHomeRoot.innerHTML, /3\/24 estrellas/);
+assert.match(towerHomeRoot.innerHTML, /3\/36 estrellas/);
 assert.match(towerHomeRoot.innerHTML, /data-menu-action="open-tower"/);
 assert.match(towerHomeRoot.innerHTML, /menu-preview-card--tower/);
 assert.match(towerHomeRoot.innerHTML, /tower-menu-preview__spire/);
@@ -677,20 +785,42 @@ assert.match(towerHomeRoot.innerHTML, /tower-menu-preview__floor--active/);
 assert.match(towerHomeRoot.innerHTML, /tower-menu-preview__floor--locked/);
 assert.doesNotMatch(towerHomeRoot.innerHTML, /APP ARCADE/);
 
+const completedTowerRenderRoot = { innerHTML: "" };
+const completedTowerProgress = recordTowerLevelResult(
+  createEmptyProgress(),
+  completedTowerState.completedHistory[0],
+  5000
+);
+renderGame(completedTowerRenderRoot, completedTowerState, {
+  progress: completedTowerProgress
+});
+assert.match(completedTowerRenderRoot.innerHTML, /run-summary--tower/);
+assert.match(completedTowerRenderRoot.innerHTML, /Piso completado/);
+assert.match(completedTowerRenderRoot.innerHTML, /Nivel 12: Cumbre completado/);
+assert.match(completedTowerRenderRoot.innerHTML, /Mejor marca del nivel actualizada/);
+assert.match(completedTowerRenderRoot.innerHTML, /run-summary__outcome/);
+assert.match(completedTowerRenderRoot.innerHTML, /3 estrellas \| 0 movs/);
+assert.match(completedTowerRenderRoot.innerHTML, /Mejor nivel/);
+assert.match(completedTowerRenderRoot.innerHTML, /Repetir cumbre/);
+assert.match(completedTowerRenderRoot.innerHTML, /Reintentar nivel/);
+assert.match(completedTowerRenderRoot.innerHTML, /Ver torre/);
+assert.match(completedTowerRenderRoot.innerHTML, /data-menu-action="restart-tower-level"/);
+assert.match(completedTowerRenderRoot.innerHTML, /data-menu-action="open-tower"/);
+
 const towerViewRoot = { innerHTML: "" };
 renderHome(towerViewRoot, {
   selectedModeId: MODE_IDS.TOWER,
   homeView: "tower",
   modeOptions: {
     [MODE_IDS.TOWER]: {
-      levelId: "tower-08"
+      levelId: finalTowerLevelId
     }
   },
   progress: betterTowerProgress
 });
 assert.match(towerViewRoot.innerHTML, /tower-view/);
 assert.match(towerViewRoot.innerHTML, /tower-node__star--filled/);
-assert.match(towerViewRoot.innerHTML, /aria-label="Nivel 8 Cumbre, 3 de 3 estrellas"/);
+assert.match(towerViewRoot.innerHTML, /aria-label="Nivel 12 Cumbre, 3 de 3 estrellas"/);
 assert.match(towerViewRoot.innerHTML, /data-menu-action="select-tower-level"/);
 assert.match(towerViewRoot.innerHTML, /data-menu-action="start-tower"/);
 
@@ -700,14 +830,14 @@ renderHome(lockedTowerHomeRoot, {
   homeView: "tower",
   modeOptions: {
     [MODE_IDS.TOWER]: {
-      levelId: "tower-08"
+      levelId: finalTowerLevelId
     }
   },
   progress: createEmptyProgress()
 });
 assert.match(lockedTowerHomeRoot.innerHTML, /Nivel 1: Entrada/);
 assert.match(lockedTowerHomeRoot.innerHTML, /tower-floor--locked/);
-assert.match(lockedTowerHomeRoot.innerHTML, /aria-label="Nivel 8 Cumbre, bloqueado"/);
+assert.match(lockedTowerHomeRoot.innerHTML, /aria-label="Nivel 12 Cumbre, bloqueado"/);
 
 const nextTowerHomeRoot = { innerHTML: "" };
 renderHome(nextTowerHomeRoot, {
@@ -719,7 +849,42 @@ renderHome(nextTowerHomeRoot, {
   },
   progress: towerFirstLevelProgress
 });
-assert.match(nextTowerHomeRoot.innerHTML, /Nivel 2: Diagonal/);
+assert.match(nextTowerHomeRoot.innerHTML, /Nivel 2: Raices/);
+
+const explorationHomeRoot = { innerHTML: "" };
+renderHome(explorationHomeRoot, {
+  selectedModeId: MODE_IDS.EXPLORATION,
+  homeView: "exploration",
+  explorationState: createExplorationState("CC-EXP-UI")
+});
+assert.match(explorationHomeRoot.innerHTML, /exploration-view/);
+assert.match(explorationHomeRoot.innerHTML, /Modo Exploracion/);
+assert.match(explorationHomeRoot.innerHTML, /exploration-map/);
+assert.match(explorationHomeRoot.innerHTML, /data-menu-action="move-explorer"/);
+assert.match(explorationHomeRoot.innerHTML, /data-menu-action="new-exploration"/);
+assert.match(explorationHomeRoot.innerHTML, /Explora hasta un cofre/);
+
+const explorationModeHomeRoot = { innerHTML: "" };
+renderHome(explorationModeHomeRoot, {
+  selectedModeId: MODE_IDS.EXPLORATION,
+  modeOptions: {
+    [MODE_IDS.TIME_ATTACK]: {
+      durationSeconds: 120
+    }
+  }
+});
+assert.match(explorationModeHomeRoot.innerHTML, /menu-preview-card--exploration/);
+assert.match(explorationModeHomeRoot.innerHTML, /data-menu-action="open-exploration"/);
+assert.match(explorationModeHomeRoot.innerHTML, /Explorar mapa/);
+
+const completedExplorationRenderRoot = { innerHTML: "" };
+renderGame(completedExplorationRenderRoot, completedExplorationState);
+assert.match(completedExplorationRenderRoot.innerHTML, /run-summary--exploration/);
+assert.match(completedExplorationRenderRoot.innerHTML, /Exploracion/);
+assert.match(completedExplorationRenderRoot.innerHTML, /Cofre resuelto/);
+assert.match(completedExplorationRenderRoot.innerHTML, /Loot disponible/);
+assert.match(completedExplorationRenderRoot.innerHTML, /Volver al mapa/);
+assert.match(completedExplorationRenderRoot.innerHTML, /data-menu-action="return-exploration"/);
 
 assert.deepEqual(getLegalDestinations(sampleLayout, "rook").sort(), [1, 2, 3]);
 assert.deepEqual(getLegalDestinations(sampleLayout, "bishop").sort(), [2]);
@@ -972,6 +1137,18 @@ const recordsProgress = {
   },
   tower: betterTowerProgress.tower
 };
+const achievementStates = getAchievementStates(recordsProgress);
+const achievementStats = getAchievementStats(recordsProgress);
+assert.equal(achievementStats.total, achievementStates.length);
+assert.ok(achievementStats.unlocked >= 5);
+assert.equal(achievementStates.find((achievement) => achievement.id === "first_infinite_run").unlocked, true);
+assert.equal(achievementStates.find((achievement) => achievement.id === "tower_crown").unlocked, false);
+const collectionStates = getCollectionStates(recordsProgress);
+const collectionStats = getCollectionStats(recordsProgress);
+assert.equal(collectionStats.total, collectionStates.length);
+assert.equal(collectionStates.find((item) => item.id === "board_classic").unlocked, true);
+assert.equal(collectionStates.find((item) => item.id === "board_daily_sun").unlocked, true);
+assert.equal(collectionStates.find((item) => item.id === "badge_tower_crown").unlocked, false);
 const recordsRoot = { innerHTML: "" };
 renderHome(recordsRoot, {
   homeView: "records",
@@ -994,8 +1171,30 @@ assert.match(recordsRoot.innerHTML, /Mejor run/);
 assert.match(recordsRoot.innerHTML, /2 cartas \| 6 estrellas/);
 assert.match(recordsRoot.innerHTML, /Daily 4 de junio/);
 assert.match(recordsRoot.innerHTML, /Weekly 1/);
-assert.match(recordsRoot.innerHTML, /Nivel 8: Cumbre/);
+assert.match(recordsRoot.innerHTML, /Nivel 12: Cumbre/);
 assert.match(recordsRoot.innerHTML, /Continuar/);
+
+const collectionRoot = { innerHTML: "" };
+renderHome(collectionRoot, {
+  homeView: "collection",
+  progress: recordsProgress,
+  hasActiveRun: true,
+  activeRun: {
+    modeId: MODE_IDS.INFINITE,
+    completedCards: 3
+  }
+});
+assert.match(collectionRoot.innerHTML, /collection-shell/);
+assert.match(collectionRoot.innerHTML, /Logros y coleccion/);
+assert.match(collectionRoot.innerHTML, /Primer loop/);
+assert.match(collectionRoot.innerHTML, /Mazo vivo/);
+assert.match(collectionRoot.innerHTML, /Colecciones/);
+assert.match(collectionRoot.innerHTML, /Loop inicial/);
+assert.match(collectionRoot.innerHTML, /Amanecer daily/);
+assert.match(collectionRoot.innerHTML, /Piedra de torre/);
+assert.match(collectionRoot.innerHTML, /collection-item--locked/);
+assert.match(collectionRoot.innerHTML, /data-menu-action="close-collection"/);
+assert.match(collectionRoot.innerHTML, /Continuar/);
 
 const infiniteActiveRoot = { innerHTML: "" };
 renderGame(infiniteActiveRoot, advancedState, {
@@ -1015,6 +1214,10 @@ assert.match(finishedInfiniteRoot.innerHTML, /Resumen infinito/);
 assert.match(finishedInfiniteRoot.innerHTML, /Run infinita finalizada/);
 assert.match(finishedInfiniteRoot.innerHTML, /1 carta, 3 estrellas, 1 mov, 1 perfecta y 100%/);
 assert.match(finishedInfiniteRoot.innerHTML, /Nuevo mejor registro local/);
+assert.match(finishedInfiniteRoot.innerHTML, /run-summary__outcome/);
+assert.match(finishedInfiniteRoot.innerHTML, /1 carta \| 3 estrellas/);
+assert.match(finishedInfiniteRoot.innerHTML, /Nuevo mejor/);
+assert.match(finishedInfiniteRoot.innerHTML, /Nueva run/);
 assert.match(finishedInfiniteRoot.innerHTML, /Cartas resueltas/);
 assert.match(finishedInfiniteRoot.innerHTML, /Seed de la run/);
 assert.match(finishedInfiniteRoot.innerHTML, /Nueva partida infinita/);
@@ -1127,6 +1330,10 @@ const finishedTutorialRoot = { innerHTML: "" };
 renderGame(finishedTutorialRoot, tutorialState);
 assert.match(finishedTutorialRoot.innerHTML, /run-summary--tutorial/);
 assert.match(finishedTutorialRoot.innerHTML, /Tutorial completado/);
+assert.match(finishedTutorialRoot.innerHTML, /run-summary__outcome/);
+assert.match(finishedTutorialRoot.innerHTML, /5 lecciones/);
+assert.match(finishedTutorialRoot.innerHTML, /Practica completa/);
+assert.match(finishedTutorialRoot.innerHTML, /Infinito o Torre/);
 assert.match(finishedTutorialRoot.innerHTML, /Nueva partida infinita/);
 assert.match(finishedTutorialRoot.innerHTML, /Probar Torre/);
 assert.match(finishedTutorialRoot.innerHTML, /Repetir tutorial/);

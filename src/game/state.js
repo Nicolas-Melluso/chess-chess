@@ -6,7 +6,7 @@ import {
   createMovePieceAction,
   moveLogToActions
 } from "./actions.js";
-import { getGameMode, MODE_IDS } from "./modes/registry.js";
+import { getGameMode, MODE_IDS } from "./modes/registry.js?exploration-v1";
 import { createCardReplay } from "./replay.js";
 import { cloneRun } from "./run.js";
 import { createCardResult } from "./scoring.js";

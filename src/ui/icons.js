@@ -81,6 +81,77 @@ const ICONS = {
       <path d="M19 5h2v3a4 4 0 0 1-4 4" />
     </svg>
   `,
+  badge: `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6l-7-3Z" />
+      <path d="m9 12 2 2 4-5" />
+    </svg>
+  `,
+  collection: `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 7h16v14H4z" />
+      <path d="M7 7V4h10v3" />
+      <path d="M8 12h3" />
+      <path d="M14 12h3" />
+      <path d="M8 16h3" />
+      <path d="M14 16h3" />
+    </svg>
+  `,
+  compass: `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" />
+      <path d="m15 9-2 5-5 2 2-5 5-2Z" />
+    </svg>
+  `,
+  chest: `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 10h16v10H4z" />
+      <path d="M6 10V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3" />
+      <path d="M4 14h16" />
+      <path d="M12 14v3" />
+    </svg>
+  `,
+  heart: `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M20.8 5.6a5.2 5.2 0 0 0-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 1 0-7.4 7.4L12 21l8.8-8a5.2 5.2 0 0 0 0-7.4Z" />
+    </svg>
+  `,
+  pawn: `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
+      <path d="M9 13h6l1 5H8z" />
+      <path d="M7 21h10" />
+      <path d="M8 18h8" />
+    </svg>
+  `,
+  arrowUp: `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m12 5 7 7" />
+      <path d="m12 5-7 7" />
+      <path d="M12 5v14" />
+    </svg>
+  `,
+  arrowRight: `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m19 12-7 7" />
+      <path d="m19 12-7-7" />
+      <path d="M19 12H5" />
+    </svg>
+  `,
+  arrowDown: `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m12 19 7-7" />
+      <path d="m12 19-7-7" />
+      <path d="M12 19V5" />
+    </svg>
+  `,
+  arrowLeft: `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m5 12 7 7" />
+      <path d="m5 12 7-7" />
+      <path d="M5 12h14" />
+    </svg>
+  `,
   clock: `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" />

@@ -27,16 +27,17 @@ Lo construido hasta ahora funciona como el nucleo del modo infinito:
 - Animaciones de carta, feedback de victoria y movimientos de carta.
 - Selector de modos.
 - Contra reloj local en 2, 5 y 10 minutos.
-- Daily local con desafios de junio 1-10 de 2026.
-- Torre inicial con 8 niveles, limite de movimientos y estrellas locales por nivel.
+- Daily/Weekly local con archivo anual 2026, futuros bloqueados, racha y records locales.
+- Torre inicial con 12 niveles tematicos, limite de movimientos y estrellas locales por nivel.
+- Logros y colecciones v1 con desbloqueos locales derivados del progreso.
 
-Todavia no es el modo infinito final porque faltan:
+El modo infinito ya tiene base oficial, pero todavia falta llevarlo a calidad de producto:
 
-- Runs con inicio, progreso, final y resumen.
-- Seeds reproducibles.
-- Ranking local/global.
-- Replays validados como datos.
-- Separacion clara entre modo infinito, contra reloj, daily, torre, historia y multiplayer.
+- Replays mas visuales y comparables.
+- Ranking global.
+- Expandir logros, colecciones y equipamiento visual.
+- Mejor tutorializacion de records, eficiencia y rachas.
+- Separacion futura de historia, exploracion y multiplayer con backend.
 
 ## Principios de diseno
 
@@ -354,6 +355,8 @@ Accesibilidad:
 
 Modo roguelite ligero basado en exploracion y cofres.
 
+Estado actual: v1 jugable implementada.
+
 Fantasia:
 
 - Un peon explora un mapa procedural.
@@ -379,16 +382,60 @@ Controles:
 
 Sistemas necesarios:
 
-- Generador procedural con seed.
-- Mapa por grilla.
-- Camara con zoom.
-- Fog of war.
-- Eventos de cofre.
-- Estado de run: vida, posicion, cofres abiertos y zonas exploradas.
-- Tablas de loot por rareza.
-- Inventario local.
+- Generador procedural con seed. Estado: implementado.
+- Mapa por grilla. Estado: implementado.
+- Camara con zoom. Estado: implementado como viewport 7x7 centrado en el peon.
+- Fog of war. Estado: implementado.
+- Eventos de cofre. Estado: implementado.
+- Estado de run: vida, posicion, cofres abiertos y zonas exploradas. Estado: implementado en memoria.
+- Tablas de loot por rareza. Estado: implementado v1.
+- Inventario local. Estado: pendiente.
 
-Este modo debe esperar a que el loop principal, contenido, identidad, logros y colecciones esten suficientemente ordenados.
+Siguiente refinamiento: persistir la expedicion, conectar loot a colecciones/equipamiento y sumar eventos distintos a cofres.
+
+### Exploracion v2: profundidad real
+
+Problemas actuales de la v1:
+
+- El mapa puede terminar sintiendose como un campo abierto.
+- El jugador puede ver/revelar demasiado caminando sin resolver objetivos.
+- Los objetos looteados todavia no tienen uso real.
+- La run no tiene continuidad por pisos, puertas o escaleras.
+
+Mejoras propuestas:
+
+- Definir mapas con estructura: caminos, paredes, puertas, zonas bloqueadas y salas.
+- Hacer que algunas areas solo se revelen o desbloqueen despues de resolver cofres/eventos.
+- Agregar escaleras, puertas o portales para pasar al siguiente nivel.
+- Convertir la exploracion en una cadena de niveles, pisos o biomas.
+- Vincular drops a colecciones reales: skins de piezas, skins de tablero, insignias y cosmeticos.
+- Crear tablas de drop por rareza y porcentaje.
+- Permitir mapas disenados a mano usando una matriz facil de editar.
+
+Formato sugerido de mapa manual:
+
+```text
+#########
+#P..C..S#
+#.###.#.#
+#..K..D.#
+#...?...#
+#########
+```
+
+Leyenda:
+
+- `.` camino libre.
+- `#` pared.
+- `P` inicio del peon.
+- `C` cofre.
+- `D` puerta.
+- `K` llave.
+- `S` escalera/salida.
+- `?` evento.
+- `~` terreno especial o peligro.
+
+Con esto se podria tener contenido disenado por niveles y, encima, aplicar variaciones procedurales encima sin perder intencion de diseno.
 
 ## Arquitectura tecnica sugerida
 
@@ -439,8 +486,8 @@ Esto evita confiar ciegamente en el cliente.
 1. Pulir el loop principal.
 2. Contenido real.
 3. Identidad.
-4. Logros.
-5. Colecciones de insignias, piezas, skins de tablero y skins de piezas.
+4. Expandir logros.
+5. Expandir colecciones y agregar equipamiento visual.
 6. Modo exploracion procedural con mapa, niebla, cofres, vidas y loot.
 7. Multiplayer asincronico por seed/link.
 8. 1v1 velocidad.
